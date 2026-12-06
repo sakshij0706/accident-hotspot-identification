@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoSentinel AI — Spatial Accident Hotspot Intelligence</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body {
+      background: radial-gradient(circle at top right, #0f292e 0%, #070b14 45%, #05080f 100%);
+      color: #f1f5f9;
+      min-height: 100vh;
+      padding: 18px 26px 36px;
+    }
+
+    /* Top Glass Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(45, 212, 191, 0.22);
+      border-radius: 14px;
+      padding: 14px 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .title-group { display: flex; align-items: center; gap: 12px; }
+    .pulse-badge {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #0d9488, #06b6d4);
+      display: grid; place-items: center;
+      font-weight: 800; font-size: 0.95rem; color: #042f2e;
+      box-shadow: 0 0 18px rgba(45, 212, 191, 0.45);
+    }
+    .title-group h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: 0.01em; color: #f8fafc; }
+    .title-group p { font-size: 0.78rem; color: #94a3b8; margin-top: 2px; }
+    .pill-tag {
+      background: rgba(45, 212, 191, 0.12);
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      color: #5eead4;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      margin-left: 8px;
+    }
+
+    .filter-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    select, input {
+      background: rgba(15, 23, 42, 0.9);
+      color: #f8fafc;
+      border: 1px solid #334155;
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      outline: none;
+      transition: 0.2s;
+    }
+    select:focus, input:focus { border-color: #2dd4bf; box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2); }
+    .btn-export {
+      background: linear-gradient(135deg, #0d9488, #0891b2);
+      color: #fff;
+      border: none;
+      padding: 8px 15px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-export:hover { filter: brightness(1.12); transform: translateY(-1px); }
+
+    /* 5-Card Bento KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid #1e293b;
+      border-top: 3px solid #2dd4bf;
+      border-radius: 12px;
+      padding: 14px 18px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+    .kpi-card.c-cyan { border-top-color: #38bdf8; }
+    .kpi-card.c-rose { border-top-color: #fb7185; }
+    .kpi-card.c-amber { border-top-color: #fbbf24; }
+    .kpi-card.c-emerald { border-top-color: #34d399; }
+    .kpi-card small { font-size: 0.73rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; display: block; }
+    .kpi-card strong { font-size: 1.65rem; font-weight: 700; color: #f8fafc; display: block; margin: 4px 0; }
+    .kpi-card span { font-size: 0.74rem; color: #64748b; }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid #1e293b;
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.35);
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-header h2 { font-size: 0.96rem; font-weight: 600; color: #e2e8f0; }
+    .card-header span { font-size: 0.76rem; color: #5eead4; }
+
+    #map { height: 470px; width: 100%; border-radius: 10px; border: 1px solid #1e293b; z-index: 1; }
+
+    .charts-stack { display: flex; flex-direction: column; gap: 18px; }
+    .chart-box { position: relative; height: 195px; width: 100%; }
+
+    /* Bottom Explorer Table */
+    .table-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .table-wrap { overflow-x: auto; max-height: 340px; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #1e293b; }
+    th {
+      background: #0f172a;
+      color: #94a3b8;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    tr:hover td { background: rgba(45, 212, 191, 0.05); }
+
+    .score-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    .score-track { width: 70px; height: 6px; background: #1e293b; border-radius: 99px; overflow: hidden; }
+    .score-fill { height: 100%; border-radius: 99px; }
+
+    .badge { padding: 3px 9px; border-radius: 99px; font-size: 0.73rem; font-weight: 600; }
+    .badge.High { background: rgba(251, 113, 133, 0.16); color: #fb7185; border: 1px solid rgba(251, 113, 133, 0.35); }
+    .badge.Medium { background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.35); }
+    .badge.Low { background: rgba(52, 211, 153, 0.16); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.35); }
+
+    .btn-locate {
+      background: rgba(45, 212, 191, 0.12);
+      color: #5eead4;
+      border: 1px solid rgba(45, 212, 191, 0.35);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn-locate:hover { background: #0d9488; color: #fff; }
+
+    .legend { background: rgba(15, 23, 42, 0.92); padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; color: #e2e8f0; font-size: 0.78rem; line-height: 1.7; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+    .popup-box { color: #0f172a; font-size: 0.84rem; line-height: 1.5; }
+    .popup-box strong { color: #0d9488; }
+
+    @media (max-width: 1100px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="title-group">
+      <div class="pulse-badge">AI</div>
+      <div>
+        <h1>AI-Based Accident Hotspot Identification System <span class="pill-tag">Java Haversine DBSCAN</span></h1>
+        <p>Spatial Clustering (&epsilon; = 0.50 km, min_samples = 5) &bull; Severity-Weighted Risk Stratification Dashboard</p>
+      </div>
+    </div>
+    <div class="filter-bar">
+      <select id="cityFilter" onchange="onCityChange()">
+        <option value="All">All Metropolitan Cities (8)</option>
+        <option value="Chandigarh">Chandigarh</option>
+        <option value="Chennai">Chennai</option>
+        <option value="Kolkata">Kolkata</option>
+        <option value="Pune">Pune</option>
+        <option value="Mumbai">Mumbai</option>
+        <option value="Bangalore">Bangalore</option>
+        <option value="Hyderabad">Hyderabad</option>
+        <option value="Delhi">Delhi</option>
+      </select>
+      <select id="riskFilter" onchange="updateAll()">
+        <option value="All">All Risk Tiers</option>
+        <option value="High">High Risk Only</option>
+        <option value="Medium">Medium Risk Only</option>
+        <option value="Low">Low Risk Only</option>
+      </select>
+      <button class="btn-export" onclick="exportCSV()">Download CSV Report</button>
+    </div>
+  </header>
+
+  <!-- 5-Card Bento KPI Strip -->
+  <section class="kpi-grid">
+    <div class="kpi-card c-cyan">
+      <small>Active Hotspot Clusters</small>
+      <strong id="kpiClusters">0</strong>
+      <span>DBSCAN High-Density Zones</span>
+    </div>
+    <div class="kpi-card">
+      <small>Clustered Accidents</small>
+      <strong id="kpiCrashes">0</strong>
+      <span>Core + Border Crash Points</span>
+    </div>
+    <div class="kpi-card c-rose">
+      <small>High-Risk Hotspots</small>
+      <strong id="kpiHigh">0</strong>
+      <span>Immediate Intervention Needed</span>
+    </div>
+    <div class="kpi-card c-amber">
+      <small>Medium-Risk Hotspots</small>
+      <strong id="kpiMed">0</strong>
+      <span>Moderate Traffic Blackspots</span>
+    </div>
+    <div class="kpi-card c-emerald">
+      <small>Low-Risk / Noise Filtered</small>
+      <strong id="kpiLow">0</strong>
+      <span>120 Isolated Outliers Removed</span>
+    </div>
+  </section>
+
+  <!-- Main Workspace: Map + Live Charts -->
+  <section class="workspace">
+    <div class="card">
+      <div class="card-header">
+        <h2>Geospatial Hotspot Map (India)</h2>
+        <span>Click any cluster dot to inspect 0.50 km &epsilon;-neighborhood</span>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <div class="charts-stack">
+      <div class="card">
+        <div class="card-header">
+          <h2>Crash Severity Distribution</h2>
+          <span id="sevSubtitle">All Cities</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="severityChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Clustered Crashes by City</h2>
+          <span>DBSCAN Output</span>
+        </div>
+        <div class="chart-box">
+          <canvas id="cityChart"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Full-Width Explorer Table -->
+  <section class="card">
+    <div class="card-header">
+      <h2 id="tableHeader">Identified Hotspot Corridors Explorer</h2>
+      <div class="table-controls">
+        <input type="text" id="searchBox" placeholder="Search corridor or city..." oninput="updateAll()" />
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>City</th>
+            <th>Corridor / Zone</th>
+            <th>Crashes</th>
+            <th>Minor / Serious / Fatal</th>
+            <th>Risk Score</th>
+            <th>Tier</th>
+            <th>Map Action</th>
+          </tr>
+        </thead>
+        <tbody id="explorerBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="hotspots.js"></script>
+  <script>
+    const CITY_CENTERS = {
+      "All": { lat: 22.5937, lng: 78.9629, zoom: 5 },
+      "Chandigarh": { lat: 30.7333, lng: 76.7794, zoom: 12 },
+      "Chennai": { lat: 13.0827, lng: 80.2707, zoom: 11 },
+      "Kolkata": { lat: 22.5726, lng: 88.3639, zoom: 11 },
+      "Pune": { lat: 18.5204, lng: 73.8567, zoom: 11 },
+      "Mumbai": { lat: 19.0760, lng: 72.8777, zoom: 11 },
+      "Bangalore": { lat: 12.9716, lng: 77.5946, zoom: 11 },
+      "Hyderabad": { lat: 17.3850, lng: 78.4867, zoom: 11 },
+      "Delhi": { lat: 28.6139, lng: 77.2090, zoom: 11 }
+    };
+
+    const map = L.map('map').setView([22.5937, 78.9629], 5);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri',
+      maxZoom: 16
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+    let activeRing = null;
+    let markerLookup = {};
+
+    function getRiskColor(level) {
+      if (level === "High") return "#fb7185";
+      if (level === "Medium") return "#fbbf24";
+      return "#34d399";
+    }
+
+    // Initialize Chart.js instances
+    const sevCtx = document.getElementById('severityChart').getContext('2d');
+    const severityChart = new Chart(sevCtx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Minor (Weight 1x)', 'Serious (Weight 3x)', 'Fatal (Weight 5x)'],
+        datasets: [{
+          data: [0, 0, 0],
+          backgroundColor: ['#34d399', '#fbbf24', '#fb7185'],
+          borderColor: '#0f172a',
+          borderWidth: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '64%',
+        plugins: {
+          legend: { position: 'right', labels: { color: '#cbd5e1', font: { size: 12 } } }
+        }
+      }
+    });
+
+    const cityCtx = document.getElementById('cityChart').getContext('2d');
+    const cityChart = new Chart(cityCtx, {
+      type: 'bar',
+      data: {
+        labels: [],
+        datasets: [{
+          label: 'Clustered Crashes',
+          data: [],
+          backgroundColor: 'rgba(45, 212, 191, 0.75)',
+          borderColor: '#2dd4bf',
+          borderWidth: 1,
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { display: false } },
+          y: { ticks: { color: '#94a3b8', font: { size: 11 } }, grid: { color: '#1e293b' } }
+        }
+      }
+    });
+
+    function onCityChange() {
+      const city = document.getElementById('cityFilter').value;
+      const view = CITY_CENTERS[city];
+      map.flyTo([view.lat, view.lng], view.zoom, { duration: 1.1 });
+      updateAll();
+    }
+
+    function focusHotspot(clusterId) {
+      const h = HOTSPOT_DATA.find(item => item.clusterId === clusterId);
+      if (!h) return;
+      map.flyTo([h.lat, h.lng], 14, { duration: 1.0 });
+      drawEpsilonRing(h);
+      if (markerLookup[clusterId]) markerLookup[clusterId].openPopup();
+    }
+
+    function drawEpsilonRing(h) {
+      if (activeRing) map.removeLayer(activeRing);
+      activeRing = L.circle([h.lat, h.lng], {
+        radius: 500,
+        color: '#2dd4bf',
+        fillColor: '#2dd4bf',
+        fillOpacity: 0.16,
+        weight: 1.8
+      }).addTo(map);
+    }
+
+    function updateAll() {
+      const city = document.getElementById('cityFilter').value;
+      const risk = document.getElementById('riskFilter').value;
+      const query = document.getElementById('searchBox').value.toLowerCase();
+
+      markerLayer.clearLayers();
+      markerLookup = {};
+      if (activeRing) { map.removeLayer(activeRing); activeRing = null; }
+
+      let totalCrashes = 0, high = 0, med = 0, low = 0;
+      let minorSum = 0, seriousSum = 0, fatalSum = 0;
+      const filtered = [];
+
+      for (let i = 0; i < HOTSPOT_DATA.length; i++) {
+        const h = HOTSPOT_DATA[i];
+        if ((city === "All" || h.city === city) &&
+            (risk === "All" || h.riskLevel === risk) &&
+            (h.city.toLowerCase().includes(query) || h.zoneName.toLowerCase().includes(query))) {
+
+          filtered.push(h);
+          totalCrashes += h.totalAccidents;
+          minorSum += h.minorCount;
+          seriousSum += h.seriousCount;
+          fatalSum += h.fatalCount;
+
+          if (h.riskLevel === "High") high++;
+          else if (h.riskLevel === "Medium") med++;
+          else low++;
+
+          const marker = L.circleMarker([h.lat, h.lng], {
+            radius: h.riskLevel === "High" ? 9 : (h.riskLevel === "Medium" ? 7 : 5),
+            fillColor: getRiskColor(h.riskLevel),
+            color: "#ffffff",
+            weight: 1,
+            fillOpacity: 0.88
+          });
+
+          marker.on('click', () => drawEpsilonRing(h));
+          marker.bindPopup(`
+            <div class="popup-box">
+              <strong>${h.zoneName} (${h.city})</strong><br/>
+              <b>Risk Tier:</b> ${h.riskLevel} (Score: ${h.riskScore})<br/>
+              <b>Clustered Crashes:</b> ${h.totalAccidents}<br/>
+              <b>Severity:</b> Minor ${h.minorCount} | Serious ${h.seriousCount} | Fatal ${h.fatalCount}<br/>
+              <b>DBSCAN Radius:</b> 0.50 km (&epsilon;-ring active)
+            </div>
+          `);
+          marker.addTo(markerLayer);
+          markerLookup[h.clusterId] = marker;
+        }
+      }
+
+      // Update KPI Cards
+      document.getElementById('kpiClusters').innerText = filtered.length;
+      document.getElementById('kpiCrashes').innerText = totalCrashes.toLocaleString();
+      document.getElementById('kpiHigh').innerText = high;
+      document.getElementById('kpiMed').innerText = med;
+      document.getElementById('kpiLow').innerText = low;
+
+      // Update Severity Donut Chart
+      document.getElementById('sevSubtitle').innerText = city === "All" ? "All Cities" : city;
+      severityChart.data.datasets[0].data = [minorSum, seriousSum, fatalSum];
+      severityChart.update();
+
+      // Update City Bar Chart (always compares across cities)
+      const cityTotals = {};
+      HOTSPOT_DATA.forEach(h => {
+        if (risk === "All" || h.riskLevel === risk) {
+          cityTotals[h.city] = (cityTotals[h.city] || 0) + h.totalAccidents;
+        }
+      });
+      const sortedCities = Object.entries(cityTotals).sort((a, b) => b[1] - a[1]);
+      cityChart.data.labels = sortedCities.map(c => c[0]);
+      cityChart.data.datasets[0].data = sortedCities.map(c => c[1]);
+      cityChart.update();
+
+      // Update Explorer Table sorted by Risk Score
+      filtered.sort((a, b) => b.riskScore - a.riskScore);
+      const maxScore = filtered.length > 0 ? filtered[0].riskScore : 100;
+      document.getElementById('tableHeader').innerText = `Identified Hotspot Corridors (${filtered.length} Clusters)`;
+
+      document.getElementById('explorerBody').innerHTML = filtered.slice(0, 25).map((h, idx) => `
+        <tr>
+          <td>#${idx + 1}</td>
+          <td><strong>${h.city}</strong></td>
+          <td>${h.zoneName}</td>
+          <td>${h.totalAccidents}</td>
+          <td>${h.minorCount} / ${h.seriousCount} / ${h.fatalCount}</td>
+          <td>
+            <div class="score-bar-wrap">
+              <div class="score-track">
+                <div class="score-fill" style="width:${Math.min(100, Math.round(h.riskScore / maxScore * 100))}%; background:${getRiskColor(h.riskLevel)}"></div>
+              </div>
+              <strong>${h.riskScore}</strong>
+            </div>
+          </td>
+          <td><span class="badge ${h.riskLevel}">${h.riskLevel}</span></td>
+          <td><button class="btn-locate" onclick="focusHotspot(${h.clusterId})">Locate</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function exportCSV() {
+      let csv = "ClusterID,City,Zone,TotalAccidents,Minor,Serious,Fatal,RiskScore,RiskLevel,Lat,Lng\n";
+      HOTSPOT_DATA.forEach(h => {
+        csv += `${h.clusterId},${h.city},"${h.zoneName}",${h.totalAccidents},${h.minorCount},${h.seriousCount},${h.fatalCount},${h.riskScore},${h.riskLevel},${h.lat},${h.lng}\n`;
+      });
+      const blob = new Blob([csv], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "GeoSentinel_Hotspot_Report.csv";
+      a.click();
+    }
+
+    const legend = L.control({ position: "bottomright" });
+    legend.onAdd = function () {
+      const div = L.DomUtil.create("div", "legend");
+      div.innerHTML = `
+        <b>Risk Stratification</b><br/>
+        <span class="dot" style="background:#fb7185;"></span>High Risk (Score &ge; 60)<br/>
+        <span class="dot" style="background:#fbbf24;"></span>Medium Risk (25–59)<br/>
+        <span class="dot" style="background:#34d399;"></span>Low Risk (&lt; 25)<br/>
+        <span class="dot" style="background:#2dd4bf;"></span>0.50 km DBSCAN &epsilon;-ring
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    updateAll();
+  </script>
+</body>
+</html>
